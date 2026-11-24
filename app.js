@@ -178,7 +178,6 @@
         start: toEventTime(s),
         end: toEventTime(e || s),
         _color: cal.color,
-        _calName: cal.name,
       });
     };
 
@@ -422,18 +421,12 @@
   }
 
   // ---------- Event popup ----------
+  // Hours of a timed event; all-day events have none (the calendar already shows the dates).
   function fmtEventTime(e) {
-    if (e.start.date) {
-      const s = parseDateOnly(e.start.date);
-      const last = addDays(parseDateOnly(e.end.date), -1);
-      const f = { weekday: "short", day: "numeric", month: "short" };
-      return +s === +last ? `${s.toLocaleDateString(undefined, f)} · All day`
-        : `${s.toLocaleDateString(undefined, f)} – ${last.toLocaleDateString(undefined, f)}`;
-    }
-    const s = new Date(e.start.dateTime), en = new Date(e.end.dateTime);
+    if (e.start.date) return "";
     const t = { hour: "2-digit", minute: "2-digit" };
-    return `${s.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}, ` +
-      `${s.toLocaleTimeString(undefined, t)} – ${en.toLocaleTimeString(undefined, t)}`;
+    return `${new Date(e.start.dateTime).toLocaleTimeString(undefined, t)} – ` +
+      new Date(e.end.dateTime).toLocaleTimeString(undefined, t);
   }
 
   function showPopup(html, anchor) {
@@ -452,11 +445,11 @@
     if (evEl) {
       const e = events.find((x) => x.id === evEl.dataset.id);
       if (!e) return;
+      const time = fmtEventTime(e);
       showPopup(`<h3>${esc(e.summary || "(No title)")}</h3>
-        <p class="muted">${esc(fmtEventTime(e))}</p>
+        ${time ? `<p>${time}</p>` : ""}
         ${e.location ? `<p>📍 ${esc(e.location)}</p>` : ""}
-        ${e.description ? `<p>${esc(e.description.replace(/<[^>]+>/g, " ").slice(0, 400))}</p>` : ""}
-        <p class="muted small">${esc(e._calName)}</p>`, evEl);
+        ${e.description ? `<p>${esc(e.description.replace(/<[^>]+>/g, " ").slice(0, 400))}</p>` : ""}`, evEl);
     } else if (moreEl) {
       const list = eventsByDay(rangeStart())[moreEl.dataset.day] || [];
       showPopup(`<h3>${esc(parseDateOnly(moreEl.dataset.day).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }))}</h3>` +
