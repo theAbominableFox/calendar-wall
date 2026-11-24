@@ -32,6 +32,16 @@ python server.py
 
 Then open http://localhost:8000. Requires only Python 3 — no packages to install. Use `python server.py 9000` for another port.
 
+## Update the Ubuntu server copy
+
+On the server, `update-server.sh` downloads the `main` branch from GitHub and replaces the dashboard's files. From a PC:
+
+```
+ssh -t helpdesk-lab@192.168.82.107 bash calendar/update-server.sh
+```
+
+It asks for the `sudo` password only when `server.py` changed and the service has to restart. `calendars.json` is never touched, but `config.js` is replaced, so change settings on GitHub. If the updated dashboard doesn't answer, the previous files are put back (they're kept in `.backup/`).
+
 ## Add your Google calendars
 
 No Google sign-in or Cloud project is needed; the page reads each calendar's secret iCal address.
