@@ -185,7 +185,8 @@ body {
 
 .weekdays, .week {
   display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  /* set by renderCalendar in app.js: weekend columns are half width */
+  grid-template-columns: var(--week-cols, repeat(7, minmax(0, 1fr)));
   gap: 6px;
 }
 .weekdays div {

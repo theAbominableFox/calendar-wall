@@ -352,6 +352,9 @@
       const d = addDays(start, i);
       return `<div${isWeekend(d) ? ' class="weekend"' : ""}>${d.toLocaleDateString(undefined, { weekday: "short" })}</div>`;
     }).join("");
+    // Saturday and Sunday columns are half as wide as the weekdays (style.css reads --week-cols).
+    document.documentElement.style.setProperty("--week-cols", Array.from({ length: 7 }, (_, i) =>
+      `minmax(0, ${isWeekend(addDays(start, i)) ? 0.5 : 1}fr)`).join(" "));
 
     const spans = events.map((e) => ({ e, ...eventSpan(e) }));
     const MAX_LANES = 4;
