@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A single-page home dashboard (clock, weather, 4-week calendar with Google Calendar events), run locally on the user's Windows PC via `start-dashboard.cmd`. No build step, no dependencies beyond Python 3 stdlib and one CDN script (`ical.js@1.5.0`). There are no tests or linters.
+A single-page home dashboard (clock, weather, tech news, 4-week calendar with Google Calendar events), run locally on the user's Windows PC via `start-dashboard.cmd`. No build step, no dependencies beyond Python 3 stdlib and one CDN script (`ical.js@1.5.0`). There are no tests or linters.
 
 ## Commands
 
@@ -24,10 +24,11 @@ python server.py 8765           # [port] [host]; host defaults to 127.0.0.1
 - **`server.py`** — `SimpleHTTPRequestHandler` subclass with an **allowlist** (`PUBLIC_FILES`): only `index.html`, `style.css`, `app.js`, `config.js` are served; everything else 404s. This is what keeps `calendars.json` (secret Google iCal URLs) from reaching the browser. New front-end files must be added to `PUBLIC_FILES`. API:
   - `GET /api/calendars` → `[{name, color}]` (never the URLs)
   - `GET /api/ical/<index>` → proxies the feed at that index (Google feeds don't send CORS headers, hence the proxy); on failure 502 `{error}` with a readable reason (never the URL), which the page shows when the red sync status is tapped
+  - `GET /api/news` → `{items: [{title, link, source, date}], errors: [names]}`: RSS 2.0/Atom feeds from `news.json` (`[{name, url}]`, optional, not in git) or `DEFAULT_NEWS`, fetched in parallel, parsed with ElementTree, cached 10 min per feed (failures too; stale items kept when a refresh fails), newest first. Titles are stripped of HTML; only http(s) links pass.
   - `fetch_feed`: on a certificate verification error it calls `refresh_windows_roots` once and retries. Fresh Windows installs download root certificates on demand, which Edge/PowerShell (Schannel) trigger but Python's `ssl` (reading the store) doesn't; a PowerShell `Invoke-WebRequest` to the feed's origin fills the store. The installer does the same check up front.
 - **`calendars.json`** — server-side list of `{name, color?, url}`; see `calendars.example.json`. Contains real secrets; gitignored. Don't print its URLs.
 - **`config.js`** — browser-side settings on `window.APP_CONFIG` (fallback location, units, week start, refresh interval).
-- **`app.js`** — one IIFE, sections in order: clock → weather (Open-Meteo, no key; location priority: city picked in the location picker (Open-Meteo geocoding, saved in `localStorage` key `dashboard_location`, per browser) → browser geolocation → `fallbackLocation`) → calendar feeds → rendering → popup → boot/refresh timers.
+- **`app.js`** — one IIFE, sections in order: clock → weather (Open-Meteo, no key; location priority: city picked in the location picker (Open-Meteo geocoding, saved in `localStorage` key `dashboard_location`, per browser) → browser geolocation → `fallbackLocation`) → news → calendar feeds → rendering → popup → boot/refresh timers.
   - `parseIcs` uses ical.js to expand recurrences (RRULE/EXDATE/RECURRENCE-ID overrides, VTIMEZONE) within the visible range, skips `STATUS:CANCELLED`, and normalizes each occurrence to a Google-API-like shape: `{id, summary, location, description, start: {date}|{dateTime}, end: …, _color}`. All-day `end.date` is exclusive. The renderer only knows this shape.
   - The ‹ › arrows shift `weekOffset` (used by `rangeStart`); `loadEvents` keeps the raw feed texts in `feeds`, so `buildEvents` re-expands them for the new range without refetching. A Today button appears while shifted, and the view returns to the current weeks after 2 idle minutes.
   - Saturday/Sunday columns are half width: `renderCalendar` sets `--week-cols` on `:root` (depends on `weekStartsOn`), which `.weekdays, .week` use as `grid-template-columns`.
@@ -41,4 +42,4 @@ python server.py 8765           # [port] [host]; host defaults to 127.0.0.1
 
 - UI uses the browser locale (`toLocaleDateString(undefined, …)`); the user's browser is Polish.
 - Dark theme only; colors are CSS variables in `:root` of `style.css`.
-- Layout: two columns `1fr 3fr` (left: clock + today's detailed weather + next 4 days; right: calendar); collapses to one column under 800px.
+- Layout: two columns `1fr 3fr` (left: clock + weather + news; right: calendar). Weather: today as a `.wday.today` row (same grid as the day rows, `font-size` 1.5×, sizes in em) with current temp, a one-line summary (high/low, feels, wind, sun), then 3 more days. The news card takes the remaining height and scrolls; collapses to one column under 800px.

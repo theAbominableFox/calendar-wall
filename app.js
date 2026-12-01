@@ -100,23 +100,20 @@
 
       const c = w.current;
       const [icon, desc] = wmo(c.weather_code);
-      $("weather-icon").textContent = icon;
-      $("weather-temp").textContent = `${Math.round(c.temperature_2m)}°`;
-      $("weather-desc").textContent = desc;
       $("weather-loc").textContent = `📍 ${location.name} ▾`;
 
       const dl = w.daily;
       const hm = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-      const details = [
-        ["High / Low", `${Math.round(dl.temperature_2m_max[0])}° / ${Math.round(dl.temperature_2m_min[0])}°`],
-        ["Feels like", `${Math.round(c.apparent_temperature)}°`],
-        ["Rain", `${dl.precipitation_probability_max?.[0] ?? "–"}% · ${dl.precipitation_sum?.[0] ?? 0} mm`],
-        ["Humidity", `${c.relative_humidity_2m}%`],
-        ["Wind", `${Math.round(c.wind_speed_10m)} km/h`],
-        ["Sunrise / Sunset", `🌅&nbsp;${hm(dl.sunrise[0])} 🌇&nbsp;${hm(dl.sunset[0])}`],
-      ];
-      $("weather-details").innerHTML = details
-        .map(([k, v]) => `<div><span class="muted small">${k}</span><b>${v}</b></div>`).join("");
+      const todayName = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(0, "day");
+      // Today: same row layout as the next days (1.5x via .today) with the current temperature;
+      // today's high/low go to the line below, a 1.5x row has no room for them.
+      $("weather-today").title = desc;
+      $("weather-today").innerHTML = `<span class="wday-name">${todayName}</span><span class="ico">${icon}</span>
+        <span class="rain">💧${dl.precipitation_probability_max?.[0] ?? "–"}%</span>
+        <span class="temps">${Math.round(c.temperature_2m)}°</span>`;
+      $("weather-desc").innerHTML = [desc, `${Math.round(dl.temperature_2m_max[0])}°/${Math.round(dl.temperature_2m_min[0])}°`,
+        `feels ${Math.round(c.apparent_temperature)}°`,
+        `💨&nbsp;${Math.round(c.wind_speed_10m)}&nbsp;km/h`, `🌅&nbsp;${hm(dl.sunrise[0])} 🌇&nbsp;${hm(dl.sunset[0])}`].join(" · ");
 
       dailyWeather = {};
       w.daily.time.forEach((t, i) => {
@@ -128,7 +125,7 @@
         };
       });
 
-      $("weather-days").innerHTML = w.daily.time.slice(1, 5).map((t) => {
+      $("weather-days").innerHTML = w.daily.time.slice(1, 4).map((t) => {
         const label = parseDateOnly(t).toLocaleDateString(undefined, { weekday: "long" });
         const dw = dailyWeather[t];
         return `<div class="wday" title="${wmo(dw.code)[1]}">
@@ -139,6 +136,35 @@
     } catch (err) {
       console.error(err);
       $("weather-desc").textContent = "Weather unavailable";
+    }
+  }
+
+  // ---------- Tech news (RSS/Atom feeds fetched and parsed by server.py) ----------
+  const NEWS_MAX = 15;
+  const ago = (iso) => {
+    const min = Math.round((Date.now() - new Date(iso)) / 60000);
+    const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "short" });
+    if (min < 60) return rtf.format(-Math.max(min, 0), "minute");
+    if (min < 48 * 60) return rtf.format(-Math.round(min / 60), "hour");
+    return rtf.format(-Math.round(min / 1440), "day");
+  };
+
+  async function loadNews() {
+    try {
+      const res = await fetch("/api/news");
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+      if (!j.items.length) throw new Error(j.errors.length ? `Couldn't load: ${j.errors.join(", ")}` : "No news");
+      $("news-list").innerHTML = j.items.slice(0, NEWS_MAX).map((n) =>
+        `<a class="news-item" href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">
+          <span class="news-title">${esc(n.title)}</span>
+          <span class="muted small">${esc(n.source)}${n.date ? " · " + esc(ago(n.date)) : ""}</span></a>`).join("");
+    } catch (err) {
+      console.error(err);
+      // Keep the last headlines if a refresh fails; only show the error when there is nothing yet.
+      if (!$("news-list").querySelector(".news-item")) {
+        $("news-list").innerHTML = `<span class="muted small">News unavailable: ${esc(err.message)}</span>`;
+      }
     }
   }
 
@@ -463,7 +489,7 @@
   });
 
   // ---------- Buttons ----------
-  $("refresh-btn").addEventListener("click", () => { loadEvents(); loadWeather(); });
+  $("refresh-btn").addEventListener("click", () => { loadEvents(); loadWeather(); loadNews(); });
 
   // Opened by start-dashboard-fullscreen.cmd (Edge kiosk): it's already full screen and has no
   // way out on a touch-only PC, so offer Close. A window launched from the command line may close itself.
@@ -552,9 +578,10 @@
   renderCalendar();
   loadWeather();
   loadEvents();
+  loadNews();
 
   const refreshMs = (CFG.refreshMinutes || 5) * 60 * 1000;
-  setInterval(() => { loadWeather(); loadEvents(); }, refreshMs);
+  setInterval(() => { loadWeather(); loadEvents(); loadNews(); }, refreshMs);
 
   // Re-render at midnight so "today" and the 4-week window roll forward.
   let lastDay = dayKey(new Date());

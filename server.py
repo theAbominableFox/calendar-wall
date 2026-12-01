@@ -6,19 +6,37 @@ and fetches each feed through /api/ical/<index>.
 Usage: python server.py [port] [host]
   host defaults to 127.0.0.1 (this machine only); use 0.0.0.0 to serve the local network.
 """
+import html
 import json
 import os
+import re
 import ssl
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CALENDARS_FILE = ROOT / "calendars.json"
+# News feeds shown under the weather. Override with news.json next to this file: [{"name": ..., "url": ...}].
+NEWS_FILE = ROOT / "news.json"
+DEFAULT_NEWS = [
+    {"name": "Ars Technica", "url": "https://feeds.arstechnica.com/arstechnica/index"},
+    {"name": "The Register", "url": "https://www.theregister.com/headlines.atom"},
+]
+NEWS_CACHE_SECONDS = 10 * 60
+NEWS_MAX_BYTES = 3 * 1024 * 1024
+_news_cache = {}  # url -> (fetched_at, items or None, error or None)
+_news_lock = threading.Lock()
 PUBLIC_FILES = {"/": "index.html", "/index.html": "index.html", "/style.css": "style.css",
                 "/app.js": "app.js", "/config.js": "config.js"}
 
@@ -53,7 +71,7 @@ def fetch_feed(url):
             with urllib.request.urlopen(req, timeout=20) as res:
                 return res.read()
         except urllib.error.HTTPError as err:
-            raise RuntimeError(f"the calendar server answered {err.code} {err.reason} - check the calendar address") from err
+            raise RuntimeError(f"the server answered {err.code} {err.reason} - check the address") from err
         except urllib.error.URLError as err:
             cert_problem = isinstance(err.reason, ssl.SSLCertVerificationError)
             if cert_problem and attempt == 0 and sys.platform == "win32":
@@ -64,6 +82,80 @@ def fetch_feed(url):
             raise RuntimeError(f"no connection ({err.reason})") from err
         except TimeoutError as err:
             raise RuntimeError("no answer within 20 seconds") from err
+
+
+def load_news_feeds():
+    try:
+        return json.loads(NEWS_FILE.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return DEFAULT_NEWS
+
+
+def _plain(text):
+    """Feed titles may carry HTML (CDATA or Atom type="html"): drop tags, then decode entities."""
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", text or ""))).strip()
+
+
+def _iso(value, rfc822):
+    try:
+        d = parsedate_to_datetime(value) if rfc822 else datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except (TypeError, ValueError, IndexError):
+        return ""
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)
+    return d.astimezone(timezone.utc).isoformat()
+
+
+def parse_news(body, source):
+    """RSS 2.0 or Atom -> [{title, link, source, date}] (date ISO in UTC, or "")."""
+    root = ET.fromstring(body)
+    atom = "{http://www.w3.org/2005/Atom}"
+    items = []
+    for it in root.iter("item"):  # RSS 2.0
+        items.append({"title": _plain(it.findtext("title")), "link": (it.findtext("link") or "").strip(),
+                      "date": _iso(it.findtext("pubDate"), True)})
+    for en in root.iter(atom + "entry"):  # Atom
+        links = en.findall(atom + "link")
+        link = next((l.get("href") for l in links if l.get("rel", "alternate") == "alternate"), None)
+        items.append({"title": _plain(en.findtext(atom + "title")), "link": (link or "").strip(),
+                      "date": _iso(en.findtext(atom + "published") or en.findtext(atom + "updated"), False)})
+    # Only http(s) links reach the page (no javascript: or data: URLs from a feed).
+    return [dict(i, source=source) for i in items if i["title"] and re.match(r"https?://", i["link"])]
+
+
+def news_for(feed):
+    """Items of one feed, cached for NEWS_CACHE_SECONDS (failures too, so a dead feed doesn't slow every
+    refresh). On a failed refresh the last good items are kept."""
+    url = feed["url"]
+    with _news_lock:
+        fetched, items, error = _news_cache.get(url, (0, None, None))
+    if time.time() - fetched >= NEWS_CACHE_SECONDS:
+        try:
+            body = fetch_feed(url)
+            if len(body) > NEWS_MAX_BYTES:
+                raise RuntimeError("feed too large")
+            items, error = parse_news(body, feed.get("name") or urllib.parse.urlsplit(url).netloc), None
+        except Exception as err:
+            error = err
+        with _news_lock:
+            _news_cache[url] = (time.time(), items, error)
+    if items is None:
+        raise error
+    return items
+
+
+def collect_news():
+    feeds = load_news_feeds()
+    items, errors = [], []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for feed, fut in [(f, pool.submit(news_for, f)) for f in feeds]:
+            try:
+                items += fut.result()
+            except Exception as err:
+                errors.append(feed.get("name") or "feed")
+                print(f"News feed {feed.get('name')!r} failed: {err}", file=sys.stderr)
+    items.sort(key=lambda i: i["date"], reverse=True)  # undated ones ("") go last
+    return {"items": items[:60], "errors": errors}
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -79,8 +171,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(200, cals)
             if path.startswith("/api/ical/"):
                 return self.proxy_ical(path.rsplit("/", 1)[1])
+            if path == "/api/news":
+                return self.send_json(200, collect_news())
         except json.JSONDecodeError as err:
-            return self.send_json(500, {"error": f"calendars.json is not valid JSON: {err}"})
+            return self.send_json(500, {"error": f"calendars.json or news.json is not valid JSON: {err}"})
 
         # Only the page's own files are served, so calendars.json can't be downloaded.
         if path not in PUBLIC_FILES:

@@ -67,6 +67,19 @@ Any other iCal (`.ics`) address works the same way, including plain `http://` on
 
 **Delay:** Google updates iCal feeds on its own schedule, so new or changed events can take a few hours to appear. The page itself reloads feeds every 5 minutes.
 
+## Tech news
+
+The panel under the weather shows the newest headlines from Ars Technica and The Register. To use other feeds, create `news.json` next to `server.py` (any RSS or Atom address works; it isn't secret and update-server.sh leaves it alone):
+
+```json
+[
+  { "name": "Niebezpiecznik", "url": "https://niebezpiecznik.pl/feed/" },
+  { "name": "The Register", "url": "https://www.theregister.com/headlines.atom" }
+]
+```
+
+Feeds are fetched by the server and cached for 10 minutes. Tapping a headline opens the article in a new window.
+
 ## Weather location
 
 Click the location name (📍) in the weather panel to search for a city. The choice is remembered by that browser, so each PC can have its own. **Use this device's location** goes back to automatic location.

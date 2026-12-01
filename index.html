@@ -13,7 +13,6 @@
     </section>
 
     <section class="weather card">
-      <div class="today-label muted small">Today</div>
       <button id="weather-loc" class="loc-btn muted small" title="Change location">📍 …</button>
       <div id="loc-picker" class="loc-picker" hidden>
         <div class="loc-search">
@@ -23,15 +22,14 @@
         <div id="loc-results" class="loc-results"></div>
         <button id="loc-device" class="btn">Use this device's location</button>
       </div>
-      <div class="weather-now">
-        <div id="weather-icon" class="weather-icon">…</div>
-        <div>
-          <div id="weather-temp" class="weather-temp">--°</div>
-          <div id="weather-desc" class="muted">Loading weather…</div>
-        </div>
-      </div>
-      <div id="weather-details" class="weather-details"></div>
+      <div id="weather-today" class="wday today"><span class="wday-name">…</span></div>
+      <div id="weather-desc" class="weather-desc muted small">Loading weather…</div>
       <div id="weather-days" class="weather-days"></div>
+    </section>
+
+    <section class="news card">
+      <div class="today-label muted small">Tech news</div>
+      <div id="news-list" class="news-list"><span class="muted small">Loading news…</span></div>
     </section>
   </aside>
 
