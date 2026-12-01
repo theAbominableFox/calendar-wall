@@ -1,2 +1,4 @@
 # Contains secret calendar addresses
 calendars.json
+
+__pycache__/
