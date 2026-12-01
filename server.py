@@ -53,7 +53,7 @@ def fetch_feed(url):
             with urllib.request.urlopen(req, timeout=20) as res:
                 return res.read()
         except urllib.error.HTTPError as err:
-            raise RuntimeError(f"Google answered {err.code} {err.reason} - check the calendar address") from err
+            raise RuntimeError(f"the calendar server answered {err.code} {err.reason} - check the calendar address") from err
         except urllib.error.URLError as err:
             cert_problem = isinstance(err.reason, ssl.SSLCertVerificationError)
             if cert_problem and attempt == 0 and sys.platform == "win32":

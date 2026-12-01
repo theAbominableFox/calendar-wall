@@ -61,6 +61,8 @@ No Google sign-in or Cloud project is needed; the page reads each calendar's sec
 
 For calendars shared with you or public ones (holidays), use **Public address in iCal format** if the secret one isn't shown.
 
+Any other iCal (`.ics`) address works the same way, including plain `http://` ones on the local network – e.g. the planned repairs feed of the store map (`http://<map server>:8000/api/usterki.ics`).
+
 **Keep the secret address private:** anyone with it can read that calendar. `server.py` only serves the page's own files, so `calendars.json` never reaches the browser; the feeds are fetched by the server. If an address leaks, use **Reset** next to it in Google Calendar settings.
 
 **Delay:** Google updates iCal feeds on its own schedule, so new or changed events can take a few hours to appear. The page itself reloads feeds every 5 minutes.
